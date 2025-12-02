@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trình mô phỏng Radix Sort</title>
+<style>
+:root{
+  --bg:#f9fafb;
+  --panel:#ffffff;
+  --accent:#2563eb;
+  --muted:#6b7280;
+  --cell:#d1d5db;
+  --code-bg:#e5e7eb;
+}
+body{
+  font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;
+  background:var(--bg); 
+  color:#111827; 
+  margin:0; 
+  padding:20px;
+}
+.app{
+  max-width:1400px; 
+  margin:0 auto;
+  display:grid;
+  grid-template-columns:1fr 500px; 
+  gap:20px;
+}
+header{
+  grid-column:1/-1;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+}
+h1{font-size:22px;margin:0}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button{
+  background:var(--accent);border:none;color:#ffffff;padding:8px 12px;border-radius:8px;cursor:pointer;font-weight:600
+}
+button.ghost{background:transparent;border:1px solid rgba(0,0,0,0.1);color:var(--muted)}
+.panel{
+  background:var(--panel);padding:14px;border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,0.08)
+}
+.array-row{display:flex;gap:8px;padding:12px;overflow:auto;flex-wrap:wrap}
+.cell{
+  min-width:50px;height:50px;border-radius:8px;
+  background:var(--cell);
+  display:flex;align-items:center;justify-content:center;
+  font-weight:700;color:#111827;
+  box-shadow:inset 0 -4px 10px rgba(0,0,0,0.1);
+  transition: all 0.2s;
+}
+.cell.highlight{outline:3px solid rgba(37,99,235,0.2);}
+.cell.bucketed{background:#93c5fd}
+.cell.active{
+  outline:3px solid var(--accent);
+  box-shadow:0 10px 20px rgba(37,99,235,0.5);
+  transform:translateY(-6px);
+}
+.buckets{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.bucket{flex:1;padding:8px;border-radius:8px;background:#f3f4f6;min-height:80px}
+.bucket h4{margin:0 0 6px 0;font-size:12px;color:var(--muted)}
+.code-wrap{height:85vh;overflow:auto}
+pre.code{
+  background:var(--code-bg);
+  border-radius:10px;
+  padding:12px;
+  line-height:20px;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  color:#1f2937;font-size:14px
+}
+.code-line{display:block;padding:2px 8px;border-radius:6px}
+.code-line.current{
+  background:linear-gradient(90deg, rgba(37,99,235,0.1), rgba(37,99,235,0.03));
+  border-left:4px solid var(--accent);
+  color:#1e40af;
+}
+.meta{font-size:13px;color:var(--muted);margin-top:8px}
+.small{font-size:13px;color:var(--muted)}
+.controls input[type=range]{width:120px}
+footer{grid-column:1/-1;text-align:center;color:var(--muted);margin-top:8px;font-size:13px}
+@media (max-width:1200px){.app{grid-template-columns:1fr;}.code-wrap{height:40vh}}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <h1>Radix Sort Visualizer (LSD) — Mô phỏng trực tiếp trên mảng</h1>
+  <div class="controls">
+    <button id="randBtn">Ngẫu nhiên</button>
+    <button id="stepBack" class="ghost">◀ Quay lại</button>
+    <button id="playBtn">▶ Chạy</button>
+    <button id="stepBtn" class="ghost">Bước tiếp theo</button>
+    <button id="resetBtn" class="ghost">Đặt lại</button>
+    <input type="text" id="arrayInput" placeholder="Nhập mảng, ví dụ: 1,2,3,4" style="width:200px">
+    <button id="setArrayBtn" class="ghost">Cập nhật mảng</button>
+  </div>
+</header>
+
+<section class="panel">
+  <div style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+    <div style="flex:1">
+      <div class="small">Mảng (click vào cell để chỉnh từng giá trị)</div>
+      <div class="array-row panel" id="arrayRow" style="margin-top:8px"></div>
+    </div>
+    <div style="width:220px">
+      <div class="small">Tốc độ (ms giữa bước)</div>
+      <input id="speed" type="range" min="100" max="2000" value="700">
+      <div class="meta">Giá trị lớn nhất: <input id="maxVal" type="number" value="99" style="width:72px;"></div>
+      <div class="meta" style="margin-top:8px">Chế độ: 
+        <select id="mode">
+          <option value="nonneg">Không âm (LSD chuẩn)</option>
+          <option value="withneg">Hỗ trợ âm</option>
+        </select>
+      </div>
+    </div>
+  </div>
+  <div style="margin-top:12px">
+    <strong>Buckets (0 → 9)</strong>
+    <div class="buckets" id="buckets"></div>
+  </div>
+  <div style="margin-top:12px" class="meta">Ghi chú: LSD radix sort, mỗi bước sẽ làm đầy buckets rồi hợp lại.</div>
+</section>
+
+<aside class="panel">
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <div><strong>Code đang chạy</strong></div>
+    <div class="small">Dòng hiện tại sẽ sáng</div>
+  </div>
+  <div class="code-wrap" id="codeWrap">
+<pre class="code" id="code">
+<span class="code-line" data-line="1">// Radix Sort (LSD) — C++ version</span>
+<span class="code-line" data-line="2">void radixSort(vector<int>& arr) {</span>
+<span class="code-line" data-line="3">    int mx = *max_element(arr.begin(), arr.end());</span>
+<span class="code-line" data-line="4">    for (int exp = 1; mx / exp > 0; exp *= 10) {</span>
+<span class="code-line" data-line="5">        vector<int> cnt(10, 0);</span>
+<span class="code-line" data-line="6">        for (int x : arr) cnt[(x / exp) % 10]++;</span>
+<span class="code-line" data-line="7">        for (int i = 1; i < 10; i++) cnt[i] += cnt[i-1];</span>
+<span class="code-line" data-line="8">        vector<int> out(arr.size());</span>
+<span class="code-line" data-line="9">        for (int i = arr.size() - 1; i >= 0; i--) {</span>
+<span class="code-line" data-line="10">            int d = (arr[i] / exp) % 10;</span>
+<span class="code-line" data-line="11">            out[--cnt[d]] = arr[i];</span>
+<span class="code-line" data-line="12">            // yield step for visualization</span>
+<span class="code-line" data-line="13">        }</span>
+<span class="code-line" data-line="14">        arr = out;</span>
+<span class="code-line" data-line="15">    }</span>
+<span class="code-line" data-line="16">}</span>
+</pre>
+  </div>
+  <div class="meta" style="margin-top:10px">Dòng hiện hành: <span id="curLine">—</span></div>
+</aside>
+
+<footer>Muốn thêm undo/redo, cơ số khác hoặc xuất GIF? Nói mình biết.</footer>
+</div>
+
+<script>
+const arrayRow = document.getElementById('arrayRow');
+const bucketsEl = document.getElementById('buckets');
+const codeLines = document.querySelectorAll('.code-line');
+const curLineEl = document.getElementById('curLine');
+const speedEl = document.getElementById('speed');
+const randBtn = document.getElementById('randBtn');
+const playBtn = document.getElementById('playBtn');
+const stepBtn = document.getElementById('stepBtn');
+const stepBackBtn = document.getElementById('stepBack');
+const resetBtn = document.getElementById('resetBtn');
+const maxValEl = document.getElementById('maxVal');
+const modeEl = document.getElementById('mode');
+const arrayInput = document.getElementById('arrayInput');
+const setArrayBtn = document.getElementById('setArrayBtn');
+
+let arr=[], initialArr=[], historySteps=[], futureSteps=[], runner=null, stepIterator=null, playing=false;
+
+/* ------------------ AUTO SCROLL CONTROL ------------------ */
+let autoScroll = true;
+let scrollTimeout = null;
+const codeWrap = document.getElementById('codeWrap');
+
+codeWrap.addEventListener('wheel', () => {
+  autoScroll = false;
+  clearTimeout(scrollTimeout);
+  scrollTimeout = setTimeout(() => autoScroll = true, 2000);
+});
+
+/* ------------------ HIGHLIGHT LINE ------------------ */
+function highlightLine(n){
+  codeLines.forEach(l=>l.classList.toggle('current', Number(l.dataset.line)===n));
+  curLineEl.textContent = n;
+
+  if(!autoScroll) return;
+
+  const lineEl = document.querySelector('.code-line[data-line="'+n+'"]');
+  if (!lineEl) return;
+
+  const wrapRect = codeWrap.getBoundingClientRect();
+  const lineRect = lineEl.getBoundingClientRect();
+
+  if (lineRect.top < wrapRect.top || lineRect.bottom > wrapRect.bottom) {
+      codeWrap.scrollTop = codeWrap.scrollTop + (lineRect.top - wrapRect.top) - codeWrap.clientHeight/2 + lineRect.height;
+  }
+}
+
+function renderArray(){
+  arrayRow.innerHTML='';
+  arr.forEach((v,i)=>{
+    const c=document.createElement('div');
+    c.className='cell'; c.textContent=v; c.dataset.i=i;
+    c.onclick=()=>{ 
+      const nv=prompt('Nhập giá trị mới cho phần tử '+i,v); 
+      if(nv!==null){ arr[i]=Number(nv); initialArr=arr.slice(); renderArray(); } 
+    }
+    arrayRow.appendChild(c);
+  })
+}
+
+function renderBuckets(buckets){
+  bucketsEl.innerHTML='';
+  for(let i=0;i<10;i++){
+    const be=document.createElement('div'); be.className='bucket';
+    const h=document.createElement('h4'); h.textContent=i; be.appendChild(h);
+    const list=document.createElement('div'); list.style.display='flex'; list.style.gap='6px'; list.style.flexWrap='wrap';
+    buckets[i].forEach(x=>{ const el=document.createElement('div'); el.className='cell bucketed'; el.textContent=x; list.appendChild(el); });
+    be.appendChild(list); bucketsEl.appendChild(be);
+  }
+}
+
+function copyBuckets(b){ return b.map(x=>x.slice()); }
+function maxValue(a){ return a.length?Math.max(...a.map(x=>Math.abs(x))):0; }
+function pushStep(s){ historySteps.push(s); futureSteps=[]; }
+
+function applyStep(s){
+  document.querySelectorAll('.cell').forEach(c=>c.classList.remove('highlight','active'));
+  highlightLine(s.codeLine||1);
+
+  if(s.type==='bucket'){
+    arr=s.arr.slice(); renderArray(); renderBuckets(s.buckets);
+    if(s.index!=null) document.querySelectorAll('.cell')[s.index]?.classList.add('active');
+  } else if(s.type==='write'){
+    arr=s.arr.slice(); renderArray(); renderBuckets(Array.from({length:10},()=>[]));
+    if(s.pos!=null) document.querySelectorAll('.cell')[s.pos]?.classList.add('active');
+  } else if(s.type==='end'){
+    arr=s.arr.slice(); renderArray(); renderBuckets(Array.from({length:10},()=>[]));
+  }
+}
+
+function buildSteps(input){
+  const steps=[], mode=modeEl.value;
+  let work=input.slice(), offset=0;
+  if(mode==='withneg'){ const min=Math.min(...work); if(min<0){ offset=-min; work=work.map(x=>x+offset); } }
+
+  const max=maxValue(work); let exp=1;
+  while(exp<=max){
+    const buckets=Array.from({length:10},()=>[]);
+    for(let i=0;i<work.length;i++){
+      const digit=Math.floor((work[i]/exp)%10);
+      buckets[digit].push(work[i]);
+      steps.push({type:'bucket',index:i,digit,buckets:copyBuckets(buckets),arr:work.slice(),codeLine:11});
+    }
+    let idx=0;
+    for(let b=0;b<10;b++){
+      for(let v of buckets[b]){
+        work[idx++]=v;
+        steps.push({type:'write',pos:idx-1,value:v,arr:work.slice(),codeLine:14});
+      }
+    }
+    exp*=10;
+  }
+  if(offset) work=work.map(x=>x-offset);
+
+  steps.push({type:'end',arr:work.slice(),codeLine:16});
+  return steps;
+}
+
+/* ------------------ EVENTS ------------------ */
+randBtn.onclick=()=>{
+  const maxv=Number(maxValEl.value)||99;
+  const len=Math.min(14,Math.max(5,Math.floor(Math.random()*10)+5));
+  arr=Array.from({length:len},()=>Math.floor(Math.random()*(maxv+1))-(modeEl.value==='withneg'?Math.floor(maxv/2):0));
+  initialArr=arr.slice(); historySteps=[]; futureSteps=[]; stepIterator=null; stop();
+  renderArray(); renderBuckets(Array.from({length:10},()=>[])); highlightLine(1);
+}
+
+resetBtn.onclick=()=>{
+  arr=initialArr.slice(); historySteps=[]; futureSteps=[]; stepIterator=null; stop();
+  renderArray(); renderBuckets(Array.from({length:10},()=>[])); highlightLine(1);
+}
+
+stepBtn.onclick=()=>{
+  if(!stepIterator||stepIterator.length===0) stepIterator=buildSteps(initialArr);
+  const s=stepIterator.shift();
+  if(s){ pushStep(s); applyStep(s); }
+  else{ highlightLine(16); stepIterator=null; }
+}
+
+stepBackBtn.onclick=()=>{
+  if(historySteps.length<=1){
+    arr=initialArr.slice(); historySteps=[]; futureSteps=[]; stepIterator=null;
+    renderArray(); renderBuckets(Array.from({length:10},()=>[])); highlightLine(1);
+    return;
+  }
+  futureSteps.unshift(historySteps.pop());
+  const stepsToPlay=historySteps.slice();
+  arr=initialArr.slice();
+  renderArray(); renderBuckets(Array.from({length:10},()=>[]));
+  for(const s of stepsToPlay){ if(s.type==='write') arr=s.arr.slice(); }
+  renderArray();
+  if(historySteps.length) applyStep(historySteps[historySteps.length-1]);
+}
+
+playBtn.onclick=()=>{
+  if(!playing){
+    if(!stepIterator||stepIterator.length===0) stepIterator=buildSteps(initialArr);
+    playing=true; playBtn.textContent='⏸ Pause';
+    // Tạo biến speed đảo ngược: giá trị cao → delay thấp
+const maxSpeed = 2000; // max range của slider
+const delay = maxSpeed - Number(speedEl.value) + 50; // +50 để không bị 0
+runner = setInterval(() => {
+  const s = stepIterator.shift();
+  if(s){ pushStep(s); applyStep(s); }
+  else{ stop(); stepIterator = null; }
+}, delay);
+
+  } else stop();
+}
+
+function stop(){
+  playing=false; playBtn.textContent='▶ Chạy';
+  if(runner){ clearInterval(runner); runner=null; }
+}
+
+setArrayBtn.onclick=()=>{
+  const val=arrayInput.value.trim();
+  if(!val) return;
+  const nums=val.split(',').map(x=>Number(x.trim())).filter(x=>!isNaN(x));
+  if(nums.length===0) return;
+  arr=nums.slice(); initialArr=arr.slice(); historySteps=[]; futureSteps=[]; stepIterator=null; stop();
+  renderArray(); renderBuckets(Array.from({length:10},()=>[])); highlightLine(1);
+}
+
+/* ------------------ INIT ------------------ */
+(function init(){
+  arr=[29,10,14,37,14,3,8,25];
+  initialArr=arr.slice();
+  renderArray();
+  renderBuckets(Array.from({length:10},()=>[]));
+  highlightLine(1);
+})();
+</script>
+</body>
+</html>
